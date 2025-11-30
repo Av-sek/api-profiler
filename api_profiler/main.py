@@ -1,15 +1,19 @@
-import logging
-import subprocess
-import os
 import argparse
+import logging
+import os
+import subprocess
 import sys
 from typing import Optional
 
-from api_profiler.cache import cache, features, FLAGS
+from dotenv import load_dotenv
+
+
+from api_profiler.cache import FLAGS, cache, features
 from api_profiler.cache.cache_keys import LIMIT_SQL_QUERIES
 from api_profiler.django_utils.discover_app import DiscoverApp
 from api_profiler.logging.logger import logger
 
+load_dotenv(dotenv_path=os.path.join(os.getcwd(), '.env'))
 
 class App:
 
@@ -35,17 +39,16 @@ class App:
         env = os.environ.copy()
         env["ORIGINAL_DJANGO_SETTINGS_MODULE"] = target_settings
         env["DJANGO_SETTINGS_MODULE"] = "api_profiler.patch_settings"
+        # Force colored output by setting FORCE_COLOR or PYTHONUNBUFFERED
+        env["PYTHONUNBUFFERED"] = "1"
+        env["FORCE_COLOR"] = "1"
 
         result = subprocess.run(
-            ["python", "manage.py", "runserver", *unknown],
+            ["python", "manage.py", *unknown],
             cwd=target_path,
-            text=True,
-            stderr=subprocess.PIPE,
             env=env,
         )
         if result.returncode != 0:
-            stderr = result.stderr.strip()
-            logger.error(f"Error: {stderr}")
             return False
         return True
 
@@ -111,7 +114,7 @@ class App:
             help="Limit the number of SQL queries to show in the profiler output",
         )
         self.parser.add_argument(
-            "run",
+            "django",
             default=None,
             help="Run the Django server with the profiler",
             nargs="?",
@@ -142,7 +145,7 @@ class App:
         if args.unset:
             self.unset_cli_environment(args.unset)
         self.set_sql_queries_limit(args.limit_sql_queries)
-        if args.run:
+        if args.django:
             if not self.run_django_with_profiler(django_args):
                 logger.error("Failed to run Django with profiler.")
                 self.parser.print_usage()
@@ -152,7 +155,7 @@ class App:
         """Entry point for the profiler CLI."""
         self.add_arguemnts()
         args, django_args = self.parser.parse_known_args()
-        if not any([args.set, args.unset, args.run, args.limit_sql_queries]):
+        if not any([args.set, args.unset, args.django, args.limit_sql_queries]):
             self.parser.print_usage()
             sys.exit(1)
         self.handle_argument(args, django_args)
